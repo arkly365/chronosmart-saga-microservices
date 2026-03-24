@@ -1,0 +1,50 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# IDE
+.project
+.classpath
+.settings/
+.metadata/
+.idea/
+*.iml
+
+# VS Code
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Env / local config
+.env
+.env.*
+application-local.yml
+
+# Temporary
+tmp/
+temp/
+
+# Generated files
+out/
+build/
+
+# Eclipse launch / workspace extras
+*.launch
+
+# Maven wrapper cache
+.mvn/wrapper/maven-wrapper.jar
+
+# Node (if future UI tools added)
+node_modules/
+
+# Mac / Linux misc
+*.swp
