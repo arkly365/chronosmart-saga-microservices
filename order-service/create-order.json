@@ -1,0 +1,17 @@
+{
+  "customerId": 10001,
+  "items": [
+    {
+      "productId": 1001,
+      "productName": "Mechanical Keyboard",
+      "quantity": 1,
+      "unitPrice": 2500.00
+    },
+    {
+      "productId": 1002,
+      "productName": "Wireless Mouse",
+      "quantity": 2,
+      "unitPrice": 800.00
+    }
+  ]
+}

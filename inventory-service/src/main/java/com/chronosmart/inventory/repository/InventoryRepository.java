@@ -15,7 +15,4 @@ public interface InventoryRepository extends JpaRepository<InventoryItem, Long> 
 
 	Optional<InventoryItem> findByProductId(Long productId);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select i from InventoryItem i where i.productId = :productId")
-    Optional<InventoryItem> findByProductIdForUpdate(@Param("productId") Long productId);
 }

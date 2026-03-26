@@ -17,7 +17,7 @@ public class OrderSubmittedConsumer {
 
     private final InventoryService inventoryService;
 
-    @KafkaListener(topics = "order.submitted", groupId = "inventory-group-v3")
+    @KafkaListener(topics = "order.submitted", groupId = "inventory-group-v3" , concurrency = "2")
     public void handle(OrderSubmittedEvent event) {
     	String traceId = event.getTraceId();
 

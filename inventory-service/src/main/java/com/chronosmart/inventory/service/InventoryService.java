@@ -43,7 +43,8 @@ public class InventoryService {
 
     @Transactional
     public void processOrder(OrderSubmittedEvent event) {
-    	log.info("Start inventory processing: eventId={}, orderId={}", event.getEventId(), event.getOrderId());
+        log.info("Start inventory processing (optimistic-lock experiment): eventId={}, orderId={}",
+                event.getEventId(), event.getOrderId());
 
         if (processedEventRepository.existsByEventIdAndConsumerName(event.getEventId(), CONSUMER_NAME)) {
             log.warn("Duplicate event ignored in inventory-service: eventId={}, orderId={}",
@@ -51,20 +52,28 @@ public class InventoryService {
             return;
         }
         
-//        //暫時錯誤
-//        for (OrderItemPayload item : event.getItems()) {
-//            if (item.getProductId().equals(9999L)) {
-//                throw new RuntimeException("Simulated inventory processing failure for productId=9999");
-//            }
-//        }
-        
+        // DLT 測試用：固定失敗
+        for (OrderItemPayload item : event.getItems()) {
+            if (item.getProductId().equals(9999L)) {
+                throw new RuntimeException("Simulated persistent failure for DLT test");
+            }
+        }
+
+        List<ReservedItemPayload> reservedItems = new ArrayList<>();
         List<RejectedItemPayload> rejectedItems = new ArrayList<>();
 
         for (OrderItemPayload item : event.getItems()) {
-            InventoryItem inventory = repository.findByProductIdForUpdate(item.getProductId())
+            InventoryItem inventory = repository.findByProductId(item.getProductId())
                     .orElseThrow(() -> new IllegalStateException(
                             "Inventory not found for productId=" + item.getProductId()));
 
+            log.info("Loaded inventory: productId={}, available={}, reserved={}, version={}",
+                    inventory.getProductId(),
+                    inventory.getAvailableQuantity(),
+                    inventory.getReservedQuantity(),
+                    inventory.getVersion());
+
+            // 單次業務判斷：此刻就不足，才走正常拒絕
             if (inventory.getAvailableQuantity() < item.getQuantity()) {
                 rejectedItems.add(
                         RejectedItemPayload.builder()
@@ -75,24 +84,33 @@ public class InventoryService {
                                 .rejectReason("INSUFFICIENT_STOCK")
                                 .build()
                 );
+                continue;
             }
-        }
-
-        if (!rejectedItems.isEmpty()) {
-            publishRejectedEvent(event, rejectedItems);
-            return;
-        }
-
-        List<ReservedItemPayload> reservedItems = new ArrayList<>();
-
-        for (OrderItemPayload item : event.getItems()) {
-            InventoryItem inventory = repository.findByProductIdForUpdate(item.getProductId())
-                    .orElseThrow(() -> new IllegalStateException(
-                            "Inventory not found for productId=" + item.getProductId()));
 
             inventory.setAvailableQuantity(inventory.getAvailableQuantity() - item.getQuantity());
             inventory.setReservedQuantity(inventory.getReservedQuantity() + item.getQuantity());
-            repository.save(inventory);
+
+            log.info("Prepared update: productId={}, available={}, reserved={}, version={}",
+                    inventory.getProductId(),
+                    inventory.getAvailableQuantity(),
+                    inventory.getReservedQuantity(),
+                    inventory.getVersion());
+
+            try {
+                Thread.sleep(3000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Sleep interrupted during optimistic-lock experiment", e);
+            }
+
+            // 關鍵：讓 version 衝突在這裡爆出來
+            repository.saveAndFlush(inventory);
+
+            log.info("After flush: productId={}, available={}, reserved={}, version={}",
+                    inventory.getProductId(),
+                    inventory.getAvailableQuantity(),
+                    inventory.getReservedQuantity(),
+                    inventory.getVersion());
 
             reservedItems.add(
                     ReservedItemPayload.builder()
@@ -104,10 +122,19 @@ public class InventoryService {
             );
         }
 
+        if (!rejectedItems.isEmpty()) {
+            publishRejectedEvent(event, rejectedItems);
+            saveProcessedEvent(event.getEventId());
+            log.info("Inventory rejected by business rule: eventId={}, orderId={}",
+                    event.getEventId(), event.getOrderId());
+            return;
+        }
+
         publishReservedEvent(event, reservedItems);
         saveProcessedEvent(event.getEventId());
-        
-        log.info("Inventory reserved successfully: eventId={}, orderId={}", event.getEventId(), event.getOrderId());        
+
+        log.info("Inventory reserved successfully (optimistic-lock experiment): eventId={}, orderId={}",
+                event.getEventId(), event.getOrderId());
     }
     
     private void saveProcessedEvent(String eventId) {
