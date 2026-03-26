@@ -36,6 +36,16 @@ spring:
         spring.json.trusted.packages: "*"
         spring.json.use.type.headers: false
 
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      timeout: 2s
+
+app:
+  idempotency:
+    submit-order-ttl-seconds: 300
+
 management:
   endpoints:
     web:
