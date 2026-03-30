@@ -68,6 +68,8 @@ ChronosMart 是一個以 **Spring Boot + Kafka + MySQL + Redis** 為核心的微
 
 ![](C:\Users\arkly365\AppData\Roaming\msbmarkdown\images\2026-03-29-14-56-16-image.png)
 
+<img width="1291" height="546" alt="image" src="https://github.com/user-attachments/assets/3cbe8843-cf48-4aef-ab16-1a96d4d2d182" />
+
 ---
 
 ## Saga Flow
