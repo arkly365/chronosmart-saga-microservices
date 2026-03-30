@@ -339,6 +339,22 @@ Payment Query API 已作為 Payment MVP 的一部分，用來驗證 Saga 是否�
 
 ---
 
+## 🔀 Concurrency Strategy Comparison
+
+This project demonstrates two concurrency control approaches:
+
+### 🔴 Pessimistic Lock (main branch)
+- Uses DB locking
+- Guarantees no overselling
+- Lower throughput under high contention
+
+### 🟢 Optimistic Lock (experiment/optimistic-lock)
+- Uses version control
+- Retry on conflict
+- Higher throughput but requires compensation handling
+
+--- 
+
 ## How to Run
 
 ### 1. Start Infra
