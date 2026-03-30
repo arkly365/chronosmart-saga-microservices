@@ -1,4 +1,14 @@
-package com.chronosmart.order.service;
+	package com.chronosmart.order.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.slf4j.MDC;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.chronosmart.order.domain.dto.CreateOrderItemRequest;
 import com.chronosmart.order.domain.dto.CreateOrderRequest;
@@ -6,6 +16,8 @@ import com.chronosmart.order.domain.dto.OrderResponse;
 import com.chronosmart.order.domain.entity.Order;
 import com.chronosmart.order.domain.entity.OrderItem;
 import com.chronosmart.order.domain.entity.OrderStatus;
+import com.chronosmart.order.domain.entity.OutboxEvent;
+import com.chronosmart.order.domain.entity.OutboxStatus;
 import com.chronosmart.order.domain.entity.ProcessedEvent;
 import com.chronosmart.order.domain.event.InventoryRejectedEvent;
 import com.chronosmart.order.domain.event.InventoryReservedEvent;
@@ -15,19 +27,11 @@ import com.chronosmart.order.exception.ResourceNotFoundException;
 import com.chronosmart.order.kafka.OrderEventProducer;
 import com.chronosmart.order.repository.OrderRepository;
 import com.chronosmart.order.repository.ProcessedEventRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-
-import org.slf4j.MDC;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 
 @Slf4j
 @Service
@@ -39,6 +43,8 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final OrderEventProducer orderEventProducer;
     private final ProcessedEventRepository processedEventRepository;
+    private final OutboxService outboxService;
+    private final ObjectMapper objectMapper;
 
     @Transactional
     public OrderResponse createOrder(CreateOrderRequest request) {
@@ -90,13 +96,13 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderResponse submitOrder(Long orderId) {
+    public OrderResponse  submitOrder(Long orderId) {
         Order order = orderRepository.findWithItemsById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         // 1. 已經送出，直接回傳，不重送 Kafka
         if (order.getStatus() == OrderStatus.SUBMITTED) {
-            return OrderResponse.from(order);
+        	return OrderResponse.from(order);
         }
 
         // 2. 只有 DRAFT 可以第一次 submit
@@ -110,9 +116,63 @@ public class OrderService {
         String traceId = Optional.ofNullable(MDC.get("traceId"))
                 .filter(s -> !s.isBlank())
                 .orElse(UUID.randomUUID().toString());
+        
+        OrderSubmittedEvent event = buildOrderSubmittedEvent(order, traceId);
+
+        OutboxEvent outboxEvent = new OutboxEvent();
+        outboxEvent.setAggregateType("ORDER");
+        outboxEvent.setAggregateId(String.valueOf(order.getId()));
+        outboxEvent.setEventType("ORDER_SUBMITTED");
+        outboxEvent.setTopic("order.submitted");
+        outboxEvent.setEventKey(String.valueOf(order.getId()));
+        outboxEvent.setPayload(toJson(event));
+        outboxEvent.setStatus(OutboxStatus.NEW);
+        outboxEvent.setRetryCount(0);
+
+        outboxService.save(outboxEvent);
+
+        return OrderResponse.from(order);
 
 
-        OrderSubmittedEvent event = OrderSubmittedEvent.builder()
+//        OrderSubmittedEvent event = OrderSubmittedEvent.builder()
+//                .eventId(UUID.randomUUID().toString())
+//                .eventType("ORDER_SUBMITTED")
+//                .occurredAt(LocalDateTime.now())
+//                .source("order-service")
+//                .traceId(traceId)
+//                .orderId(order.getId())
+//                .orderNo(order.getOrderNo())
+//                .customerId(order.getCustomerId())
+//                .totalAmount(order.getTotalAmount())
+//                .items(order.getItems().stream().map(item ->
+//                        OrderItemPayload.builder()
+//                                .productId(item.getProductId())
+//                                .productName(item.getProductName())
+//                                .quantity(item.getQuantity())
+//                                .unitPrice(item.getUnitPrice())
+//                                .build()
+//                ).toList())
+//                .build();
+//        
+//
+//        log.info("Publishing OrderSubmittedEvent, orderId={}, traceId={}", order.getId(), traceId);
+//
+//        orderEventProducer.publishOrderSubmitted(event);
+
+//        return OrderResponse.from(order);
+    }
+    
+    private OrderSubmittedEvent buildOrderSubmittedEvent(Order order, String traceId) {
+        List<OrderItemPayload> items = order.getItems().stream()
+                .map(item -> OrderItemPayload.builder()
+                        .productId(item.getProductId())
+                        .productName(item.getProductName())
+                        .quantity(item.getQuantity())
+                        .unitPrice(item.getUnitPrice())
+                        .build())
+                .toList();
+
+        return OrderSubmittedEvent.builder()
                 .eventId(UUID.randomUUID().toString())
                 .eventType("ORDER_SUBMITTED")
                 .occurredAt(LocalDateTime.now())
@@ -122,22 +182,16 @@ public class OrderService {
                 .orderNo(order.getOrderNo())
                 .customerId(order.getCustomerId())
                 .totalAmount(order.getTotalAmount())
-                .items(order.getItems().stream().map(item ->
-                        OrderItemPayload.builder()
-                                .productId(item.getProductId())
-                                .productName(item.getProductName())
-                                .quantity(item.getQuantity())
-                                .unitPrice(item.getUnitPrice())
-                                .build()
-                ).toList())
+                .items(items)
                 .build();
-        
+    }
 
-        log.info("Publishing OrderSubmittedEvent, orderId={}, traceId={}", order.getId(), traceId);
-
-        orderEventProducer.publishOrderSubmitted(event);
-
-        return OrderResponse.from(order);
+    private String toJson(Object event) {
+        try {
+            return objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize outbox payload", e);
+        }
     }
 
     private String generateOrderNo() {
@@ -196,5 +250,36 @@ public class OrderService {
         processedEventRepository.save(processedEvent);
     }
 
+    @Transactional
+    public void completeOrder(Long orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+
+        if (order.getStatus() == OrderStatus.COMPLETED) {
+            return;
+        }
+
+        if (order.getStatus() == OrderStatus.FAILED) {
+            return;
+        }
+
+        order.setStatus(OrderStatus.COMPLETED);
+    }
+    
+    @Transactional
+    public void failOrder(Long orderId, String reason) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+
+        if (order.getStatus() == OrderStatus.COMPLETED) {
+            return;
+        }
+
+        if (order.getStatus() == OrderStatus.FAILED) {
+            return;
+        }
+
+        order.setStatus(OrderStatus.FAILED);
+    }
     
 }

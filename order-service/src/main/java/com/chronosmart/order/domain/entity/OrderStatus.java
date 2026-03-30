@@ -5,5 +5,7 @@ public enum OrderStatus {
     SUBMITTED,
     CONFIRMED,
     REJECTED,
-    CANCELLED
+    CANCELLED,
+    COMPLETED,
+    FAILED
 }

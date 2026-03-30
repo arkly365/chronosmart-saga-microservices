@@ -1,14 +1,15 @@
 package com.chronosmart.order.kafka;
 
-import com.chronosmart.order.domain.event.InventoryRejectedEvent;
-import com.chronosmart.order.domain.event.InventoryReservedEvent;
-import com.chronosmart.order.service.OrderService;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-
 import org.slf4j.MDC;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+
+import com.chronosmart.order.domain.event.InventoryRejectedEvent;
+import com.chronosmart.order.domain.event.InventoryReservedEvent;
+import com.chronosmart.order.service.OrderService;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Component
@@ -26,14 +27,8 @@ public class InventoryEventConsumer {
             }
     )
     public void handleReserved(InventoryReservedEvent event) {
-    	bindTraceId(event.getTraceId());
-        try {
-            log.info("Received InventoryReservedEvent: orderId={}, traceId={}",
-                    event.getOrderId(), event.getTraceId());
-            orderService.confirmOrder(event);
-        } finally {
-            MDC.remove("traceId");
-        }
+    	  log.info("Inventory reserved received, waiting for payment result. orderId={}", event.getOrderId());
+    
     }
 
     @KafkaListener(

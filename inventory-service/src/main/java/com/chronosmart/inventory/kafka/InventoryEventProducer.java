@@ -1,6 +1,7 @@
 package com.chronosmart.inventory.kafka;
 
 import com.chronosmart.inventory.domain.event.InventoryRejectedEvent;
+import com.chronosmart.inventory.domain.event.InventoryReleasedEvent;
 import com.chronosmart.inventory.domain.event.InventoryReservedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,5 +28,11 @@ public class InventoryEventProducer {
         kafkaTemplate.send(INVENTORY_REJECTED_TOPIC, String.valueOf(event.getOrderId()), event);
         log.info("Published InventoryRejectedEvent: orderId={}, traceId={}, orderNo={}, reason={}",
                 event.getOrderId(),event.getTraceId() , event.getOrderNo(), event.getReason());
+    }
+    
+    public void publishReleased(InventoryReleasedEvent event) {
+        kafkaTemplate.send("inventory.released", String.valueOf(event.getOrderId()), event);
+        log.info("Published InventoryReleasedEvent: orderId={}, reason={}",
+                event.getOrderId(), event.getReason());
     }
 }

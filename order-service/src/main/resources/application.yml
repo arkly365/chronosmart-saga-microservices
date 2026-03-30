@@ -22,12 +22,15 @@ spring:
   kafka:
     bootstrap-servers: localhost:9092
 
+    ##producer:
+     ## key-serializer: org.apache.kafka.common.serialization.StringSerializer
+     ## value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
     consumer:
-      group-id: order-group-v2
+      group-id: order-group-v3
       auto-offset-reset: latest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
